@@ -1,0 +1,490 @@
+````md
+# bank-system
+
+Minimal fintech-style microservice backend using Spring Boot + PostgreSQL.
+
+---
+
+# Services
+
+## identity-service
+
+Port:
+```properties
+8081
+````
+
+Owns:
+
+* users
+
+Database:
+
+```properties
+identity_db
+```
+
+---
+
+## banking-service
+
+Port:
+
+```properties
+8082
+```
+
+Owns:
+
+* wallets
+* transactions
+
+Database:
+
+```properties
+banking_db
+```
+
+---
+
+# Stack
+
+* Java 21
+* Spring Boot
+* Spring Web
+* Spring Data JPA
+* Hibernate
+* PostgreSQL
+* Maven
+
+---
+
+# Architecture
+
+```text
+identity-service
+    ↓
+banking-service
+    ↓
+PostgreSQL
+```
+
+Each service:
+
+* runs independently
+* has its own DB
+* exposes REST APIs
+* owns its own domain state
+
+---
+
+# Banking Service Structure
+
+```text
+banking-service/
+│
+├── controller/
+│     └── WalletController.java
+│
+├── dto/
+│     └── TransferRequest.java
+│
+├── model/
+│     ├── Wallet.java
+│     └── Transaction.java
+│
+├── repository/
+│     ├── WalletRepository.java
+│     └── TransactionRepository.java
+│
+├── service/
+│     └── WalletService.java
+│
+└── BankingServiceApplication.java
+```
+
+---
+
+# Layer Responsibilities
+
+## model/
+
+JPA entities mapped to DB tables.
+
+Uses:
+
+```java
+@Entity
+@Table
+@Id
+```
+
+---
+
+## repository/
+
+DB access layer.
+
+Uses:
+
+```java
+JpaRepository
+```
+
+Spring generates implementations automatically.
+
+Contains:
+
+* CRUD
+* custom queries
+* row locking queries
+
+---
+
+## service/
+
+Business logic layer.
+
+Contains:
+
+* wallet creation
+* transfer logic
+* transactional consistency
+
+---
+
+## controller/
+
+REST layer.
+
+Maps:
+
+* HTTP requests
+* JSON payloads
+* path variables
+
+---
+
+## dto/
+
+Request/response objects.
+
+Separates:
+
+* API schema
+  from
+* persistence entities
+
+---
+
+# Database Schema
+
+## wallets
+
+```sql
+id BIGINT
+user_id BIGINT
+balance NUMERIC
+```
+
+---
+
+## transactions
+
+```sql
+id BIGINT
+from_wallet_id BIGINT
+to_wallet_id BIGINT
+amount NUMERIC
+timestamp TIMESTAMP
+```
+
+---
+
+# JPA / Hibernate Flow
+
+```text
+Controller
+    ↓
+Service
+    ↓
+Repository
+    ↓
+Hibernate
+    ↓
+PostgreSQL
+```
+
+Hibernate:
+
+* maps entities to SQL
+* generates queries
+* manages persistence context
+
+---
+
+# Transaction Logic
+
+Implemented in:
+
+```java
+WalletService.transfer(...)
+```
+
+Uses:
+
+```java
+@Transactional
+```
+
+Guarantees:
+
+* atomic updates
+* rollback on failure
+
+---
+
+# Concurrency Protection
+
+Implemented using:
+
+```java
+@Lock(LockModeType.PESSIMISTIC_WRITE)
+```
+
+Repository method:
+
+```java
+findByIdForUpdate(...)
+```
+
+Generates:
+
+```sql
+SELECT ... FOR UPDATE
+```
+
+Prevents:
+
+* concurrent balance modification
+* double spending races
+
+---
+
+# REST Endpoints
+
+# Create Wallet
+
+```http
+POST /wallets/{userId}
+```
+
+Example:
+
+```bash
+curl -X POST localhost:8082/wallets/1
+```
+
+---
+
+# Get Wallet
+
+```http
+GET /wallets/{userId}
+```
+
+Example:
+
+```bash
+curl localhost:8082/wallets/1
+```
+
+Response:
+
+```json
+{
+  "balance": 800.00,
+  "id": 1,
+  "userId": 1
+}
+```
+
+---
+
+# Transfer Money
+
+```http
+POST /wallets/transfer
+```
+
+Payload:
+
+```json
+{
+  "fromWalletId": 1,
+  "toWalletId": 2,
+  "amount": 200
+}
+```
+
+Example:
+
+```bash
+curl -X POST http://localhost:8082/wallets/transfer \
+-H "Content-Type: application/json" \
+-d '{
+  "fromWalletId":1,
+  "toWalletId":2,
+  "amount":200
+}'
+```
+
+---
+
+# PostgreSQL Setup
+
+## Start DB
+
+```bash
+brew services start postgresql
+```
+
+---
+
+## Connect
+
+```bash
+psql postgres
+```
+
+---
+
+## Create DBs
+
+```sql
+CREATE DATABASE identity_db;
+CREATE DATABASE banking_db;
+```
+
+---
+
+# application.properties
+
+## identity-service
+
+```properties
+spring.application.name=identity-service
+
+server.port=8081
+
+spring.datasource.url=jdbc:postgresql://localhost:5432/identity_db
+spring.datasource.username=krishnagupta
+spring.datasource.password=
+
+spring.jpa.hibernate.ddl-auto=update
+spring.jpa.show-sql=true
+```
+
+---
+
+## banking-service
+
+```properties
+spring.application.name=banking-service
+
+server.port=8082
+
+spring.datasource.url=jdbc:postgresql://localhost:5432/banking_db
+spring.datasource.username=krishnagupta
+spring.datasource.password=
+
+spring.jpa.hibernate.ddl-auto=update
+spring.jpa.show-sql=true
+```
+
+---
+
+# Important Implementation Details
+
+## Why separate DBs?
+
+Microservice ownership boundary.
+
+Avoids:
+
+* shared schema coupling
+* cross-service writes
+
+---
+
+## Why no Java mutexes?
+
+Mutexes only protect:
+
+```text
+single JVM process
+```
+
+System consistency is enforced using:
+
+* DB transactions
+* row locks
+
+---
+
+## Why Transaction table exists?
+
+Acts as:
+
+* transfer log
+* ledger trail
+* audit history
+
+---
+
+# Current Missing Features
+
+* authentication
+* JWT
+* validation
+* idempotency
+* retries
+* service discovery
+* Docker
+* Kafka
+* Redis
+* observability
+* distributed tracing
+* rate limiting
+
+---
+
+# Next Expansion Targets
+
+## API Layer
+
+* exception handlers
+* validation annotations
+* OpenAPI/Swagger
+
+## Infra
+
+* Docker Compose
+* Kubernetes
+* CI/CD
+
+## Banking
+
+* ledger engine
+* idempotency keys
+* scheduled settlement
+* event sourcing
+
+## Distributed Systems
+
+* Kafka
+* saga orchestration
+* async event consumers
+
+```
+```

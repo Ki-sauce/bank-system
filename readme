@@ -1,190 +1,127 @@
-````md
-# bank-system
-
-Minimal fintech-style microservice backend using Spring Boot + PostgreSQL.
-
----
-
-# Services
-
-## identity-service
-
-Port:
-```properties
-8081
-````
-
-Owns:
-
-* users
-
-Database:
-
-```properties
-identity_db
-```
-
----
-
-## banking-service
-
-Port:
-
-```properties
-8082
-```
-
-Owns:
-
-* wallets
-* transactions
-
-Database:
-
-```properties
-banking_db
-```
-
----
-
-# Stack
-
-* Java 21
-* Spring Boot
-* Spring Web
-* Spring Data JPA
-* Hibernate
-* PostgreSQL
-* Maven
-
----
-
-# Architecture
+# Original Architecture
 
 ```text
 identity-service
-    ↓
+└── users
+
 banking-service
-    ↓
-PostgreSQL
+├── wallets
+│   └── balance
+└── transactions
 ```
 
-Each service:
+Schema:
 
-* runs independently
-* has its own DB
-* exposes REST APIs
-* owns its own domain state
+```sql
+wallets(
+    id,
+    user_id,
+    balance
+)
 
----
+transactions(
+    id,
+    from_wallet_id,
+    to_wallet_id,
+    amount
+)
+```
 
-# Banking Service Structure
+Transfer:
 
 ```text
-banking-service/
-│
-├── controller/
-│     └── WalletController.java
-│
-├── dto/
-│     └── TransferRequest.java
-│
-├── model/
-│     ├── Wallet.java
-│     └── Transaction.java
-│
-├── repository/
-│     ├── WalletRepository.java
-│     └── TransactionRepository.java
-│
-├── service/
-│     └── WalletService.java
-│
-└── BankingServiceApplication.java
+load wallet A
+load wallet B
+
+A.balance -= amount
+B.balance += amount
+
+save A
+save B
+
+insert transaction
+```
+
+Problems:
+
+```text
+Balance is source of truth
+No auditability
+No accounting entries
+Difficult reconciliation
+History queries become expensive
+No idempotency
+No separation of command/query concerns
 ```
 
 ---
 
-# Layer Responsibilities
+# Current Architecture
 
-## model/
+## identity-service
 
-JPA entities mapped to DB tables.
+Owns:
 
-Uses:
+```text
+Users
+```
 
-```java
-@Entity
-@Table
-@Id
+## banking-service
+
+Owns:
+
+```text
+Wallet
+WalletBalance
+Transaction
+LedgerEntry
 ```
 
 ---
 
-## repository/
-
-DB access layer.
-
-Uses:
-
-```java
-JpaRepository
-```
-
-Spring generates implementations automatically.
-
-Contains:
-
-* CRUD
-* custom queries
-* row locking queries
-
----
-
-## service/
-
-Business logic layer.
-
-Contains:
-
-* wallet creation
-* transfer logic
-* transactional consistency
-
----
-
-## controller/
-
-REST layer.
-
-Maps:
-
-* HTTP requests
-* JSON payloads
-* path variables
-
----
-
-## dto/
-
-Request/response objects.
-
-Separates:
-
-* API schema
-  from
-* persistence entities
-
----
-
-# Database Schema
+# Current Database
 
 ## wallets
 
 ```sql
-id BIGINT
-user_id BIGINT
-balance NUMERIC
+wallets(
+    id,
+    user_id,
+    created_at
+)
+```
+
+Notice:
+
+```text
+balance removed
+```
+
+Wallet is now an account identity.
+
+---
+
+## wallet_balances
+
+```sql
+wallet_balances(
+    wallet_id,
+    balance,
+    updated_at
+)
+```
+
+Purpose:
+
+```text
+Read model
+Fast balance lookup
+```
+
+Instead of:
+
+```text
+Source of truth
 ```
 
 ---
@@ -192,299 +129,339 @@ balance NUMERIC
 ## transactions
 
 ```sql
-id BIGINT
-from_wallet_id BIGINT
-to_wallet_id BIGINT
-amount NUMERIC
-timestamp TIMESTAMP
+transactions(
+    id UUID,
+    from_wallet_id,
+    to_wallet_id,
+    amount,
+    idempotency_key,
+    created_at
+)
 ```
 
----
-
-# JPA / Hibernate Flow
+Purpose:
 
 ```text
-Controller
-    ↓
-Service
-    ↓
-Repository
-    ↓
-Hibernate
-    ↓
-PostgreSQL
+Transfer aggregate root
 ```
-
-Hibernate:
-
-* maps entities to SQL
-* generates queries
-* manages persistence context
 
 ---
 
-# Transaction Logic
-
-Implemented in:
-
-```java
-WalletService.transfer(...)
-```
-
-Uses:
-
-```java
-@Transactional
-```
-
-Guarantees:
-
-* atomic updates
-* rollback on failure
-
----
-
-# Concurrency Protection
-
-Implemented using:
-
-```java
-@Lock(LockModeType.PESSIMISTIC_WRITE)
-```
-
-Repository method:
-
-```java
-findByIdForUpdate(...)
-```
-
-Generates:
+## ledger_entries
 
 ```sql
-SELECT ... FOR UPDATE
+ledger_entries(
+    id,
+    transaction_id,
+    wallet_id,
+    entry_type,
+    amount,
+    created_at
+)
 ```
 
-Prevents:
-
-* concurrent balance modification
-* double spending races
-
----
-
-# REST Endpoints
-
-# Create Wallet
-
-```http
-POST /wallets/{userId}
-```
-
-Example:
-
-```bash
-curl -X POST localhost:8082/wallets/1
-```
-
----
-
-# Get Wallet
-
-```http
-GET /wallets/{userId}
-```
-
-Example:
-
-```bash
-curl localhost:8082/wallets/1
-```
-
-Response:
-
-```json
-{
-  "balance": 800.00,
-  "id": 1,
-  "userId": 1
-}
-```
-
----
-
-# Transfer Money
-
-```http
-POST /wallets/transfer
-```
-
-Payload:
-
-```json
-{
-  "fromWalletId": 1,
-  "toWalletId": 2,
-  "amount": 200
-}
-```
-
-Example:
-
-```bash
-curl -X POST http://localhost:8082/wallets/transfer \
--H "Content-Type: application/json" \
--d '{
-  "fromWalletId":1,
-  "toWalletId":2,
-  "amount":200
-}'
-```
-
----
-
-# PostgreSQL Setup
-
-## Start DB
-
-```bash
-brew services start postgresql
-```
-
----
-
-## Connect
-
-```bash
-psql postgres
-```
-
----
-
-## Create DBs
-
-```sql
-CREATE DATABASE identity_db;
-CREATE DATABASE banking_db;
-```
-
----
-
-# application.properties
-
-## identity-service
-
-```properties
-spring.application.name=identity-service
-
-server.port=8081
-
-spring.datasource.url=jdbc:postgresql://localhost:5432/identity_db
-spring.datasource.username=krishnagupta
-spring.datasource.password=
-
-spring.jpa.hibernate.ddl-auto=update
-spring.jpa.show-sql=true
-```
-
----
-
-## banking-service
-
-```properties
-spring.application.name=banking-service
-
-server.port=8082
-
-spring.datasource.url=jdbc:postgresql://localhost:5432/banking_db
-spring.datasource.username=krishnagupta
-spring.datasource.password=
-
-spring.jpa.hibernate.ddl-auto=update
-spring.jpa.show-sql=true
-```
-
----
-
-# Important Implementation Details
-
-## Why separate DBs?
-
-Microservice ownership boundary.
-
-Avoids:
-
-* shared schema coupling
-* cross-service writes
-
----
-
-## Why no Java mutexes?
-
-Mutexes only protect:
+Purpose:
 
 ```text
-single JVM process
+Accounting records
 ```
 
-System consistency is enforced using:
+Each transfer creates:
 
-* DB transactions
-* row locks
+```text
+1 transaction
+
+2 ledger entries
+```
+
+Example:
+
+```text
+Alice -> Bob (100)
+
+Transaction
+------------
+tx-123
+
+Ledger
+------------
+Alice DEBIT 100
+Bob   CREDIT 100
+```
 
 ---
 
-## Why Transaction table exists?
+# Transfer Flow
 
-Acts as:
+Old:
 
-* transfer log
-* ledger trail
-* audit history
+```text
+Update balances
+Insert transaction
+```
+
+New:
+
+```text
+Lock balances
+
+Create transaction
+
+Create debit entry
+Create credit entry
+
+Update balance projections
+
+Commit
+```
+
+Result:
+
+```text
+Transaction history exists independently
+Balance can be rebuilt
+Ledger becomes audit source
+```
 
 ---
 
-# Current Missing Features
+# Idempotency
 
-* authentication
-* JWT
-* validation
-* idempotency
-* retries
-* service discovery
-* Docker
-* Kafka
-* Redis
-* observability
-* distributed tracing
-* rate limiting
+Added:
+
+```sql
+transactions.idempotency_key
+```
+
+Client sends:
+
+```http
+Idempotency-Key: tx-001
+```
+
+First request:
+
+```text
+transaction created
+```
+
+Second identical request:
+
+```text
+existing transaction returned
+```
+
+instead of:
+
+```text
+money moved twice
+```
+
+This is critical in payments.
+
+Example:
+
+```text
+Client timeout
+User presses retry
+```
+
+Without idempotency:
+
+```text
+₹1000 sent twice
+```
+
+With idempotency:
+
+```text
+same transaction returned
+```
 
 ---
 
-# Next Expansion Targets
+# Read vs Write Separation
 
-## API Layer
+Current state:
 
-* exception handlers
-* validation annotations
-* OpenAPI/Swagger
+Write side:
 
-## Infra
-
-* Docker Compose
-* Kubernetes
-* CI/CD
-
-## Banking
-
-* ledger engine
-* idempotency keys
-* scheduled settlement
-* event sourcing
-
-## Distributed Systems
-
-* Kafka
-* saga orchestration
-* async event consumers
-
+```text
+Transaction
+LedgerEntry
 ```
+
+Read side:
+
+```text
+WalletBalance
 ```
+
+This is the first step toward CQRS.
+
+Commands:
+
+```text
+Transfer money
+```
+
+Queries:
+
+```text
+Get balance
+Get history
+```
+
+use different data structures.
+
+---
+
+# Flyway
+
+Previously:
+
+```text
+Hibernate created schema
+```
+
+Now:
+
+```text
+Schema versioned
+```
+
+Migrations:
+
+```text
+V1__create_wallets.sql
+V2__create_transactions.sql
+V3__create_ledger_entries.sql
+V4__create_wallet_balances.sql
+V5__create_indexes.sql
+V6__add_check_constraints.sql
+V7__amount_constraints.sql
+V8__seed_test_data.sql
+```
+
+Benefits:
+
+```text
+Reproducible environments
+Versioned schema
+Safe upgrades
+Production-compatible workflow
+```
+
+---
+
+# Banking Service Structure
+
+```text
+banking-service
+└── src/main/java/com/bank/bankingservice
+
+    ├── controller
+    │   ├── WalletController
+    │   └── TransactionController
+    │
+    ├── service
+    │   └── WalletService
+    │
+    ├── repository
+    │   ├── WalletRepository
+    │   ├── WalletBalanceRepository
+    │   ├── TransactionRepository
+    │   └── LedgerEntryRepository
+    │
+    ├── model
+    │   ├── Wallet
+    │   ├── WalletBalance
+    │   ├── Transaction
+    │   └── LedgerEntry
+    │
+    ├── dto
+    │   ├── TransferRequest
+    │   ├── WalletResponse
+    │   ├── TransactionResponse
+    │   └── LedgerEntryResponse
+    │
+    └── BankingServiceApplication
+```
+
+Resources:
+
+```text
+src/main/resources
+└── db
+    └── migration
+```
+
+---
+
+# Identity Service Structure
+
+```text
+identity-service
+└── src/main/java/com/bank/identityservice
+
+    ├── controller
+    │   └── UserController
+    │
+    ├── service
+    │   └── UserService
+    │
+    ├── repository
+    │   └── UserRepository
+    │
+    ├── model
+    │   └── User
+    │
+    ├── dto
+    │   ├── CreateUserRequest
+    │   └── UserResponse
+    │
+    └── IdentityServiceApplication
+```
+
+Resources:
+
+```text
+src/main/resources
+└── db
+    └── migration
+        ├── V1__create_users.sql
+        └── V2__seed_users.sql
+```
+
+---
+
+# What Is Still Missing
+
+For something resembling a real fintech backend, the next milestones are:
+
+```text
+1. Inter-service communication
+   banking -> identity
+
+2. Proper exception handling
+   @ControllerAdvice
+
+3. Cursor pagination
+   transaction history
+
+4. Kafka outbox pattern
+
+5. Event-driven balance projections
+
+6. Account statements
+
+7. Double-entry accounting
+
+8. Fraud/risk checks
+
+9. Authentication & authorization
+
+10. Distributed consistency
+```
+
+The most logical next step is **IdentityClient + user validation during wallet creation**, because it introduces service-to-service communication without exploding complexity. After that, transaction history pagination and Kafka become much more interesting.

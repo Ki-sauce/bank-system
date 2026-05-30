@@ -1,34 +1,70 @@
 package com.bank.bankingservice.model;
 
 import jakarta.persistence.*;
-import java.math.BigDecimal;
-import java.time.LocalDateTime;
+
+import java.time.Instant;
+import java.util.UUID;
 
 @Entity
 @Table(name = "transactions")
 public class Transaction {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+    private UUID id;
 
-    private Long fromWalletId;
-    private Long toWalletId;
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private TransactionType transactionType;
 
-    private BigDecimal amount;
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private TransactionStatus status;
 
-    private LocalDateTime timestamp = LocalDateTime.now();
+    @Column(nullable = false, unique = true)
+    private String idempotencyKey;
 
-    public void setFromWalletId(Long fromWalletId) {
-        this.fromWalletId = fromWalletId;
+    @Column(nullable = false)
+    private Instant createdAt;
+
+    public Transaction() {}
+
+    public UUID getId() {
+        return id;
     }
-    
-    public void setToWalletId(Long toWalletId) {
-        this.toWalletId = toWalletId;
-    }
-    
-    public void setAmount(BigDecimal amount) {
-        this.amount = amount;
+
+    public void setId(UUID id) {
+        this.id = id;
     }
 
+    public TransactionType getTransactionType() {
+        return transactionType;
+    }
+
+    public void setTransactionType(TransactionType transactionType) {
+        this.transactionType = transactionType;
+    }
+
+    public TransactionStatus getStatus() {
+        return status;
+    }
+
+    public void setStatus(TransactionStatus status) {
+        this.status = status;
+    }
+
+    public String getIdempotencyKey() {
+        return idempotencyKey;
+    }
+
+    public void setIdempotencyKey(String idempotencyKey) {
+        this.idempotencyKey = idempotencyKey;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
+
+    public void setCreatedAt(Instant createdAt) {
+        this.createdAt = createdAt;
+    }
 }

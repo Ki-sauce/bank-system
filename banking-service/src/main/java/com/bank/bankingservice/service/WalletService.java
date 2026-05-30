@@ -1,83 +1,47 @@
 package com.bank.bankingservice.service;
 
-import com.bank.bankingservice.model.Transaction;
-import com.bank.bankingservice.model.Wallet;
-import com.bank.bankingservice.repository.TransactionRepository;
-import com.bank.bankingservice.repository.WalletRepository;
-
-import jakarta.transaction.Transactional;
+import com.bank.bankingservice.model.*;
+import com.bank.bankingservice.repository.*;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 
 @Service
 public class WalletService {
 
-    private final WalletRepository repo;
-    private final TransactionRepository txRepo;
+    private final WalletRepository walletRepository;
+    private final WalletBalanceRepository balanceRepository;
 
     public WalletService(
-            WalletRepository repo,
-            TransactionRepository txRepo
+            WalletRepository walletRepository,
+            WalletBalanceRepository balanceRepository
     ) {
-        this.repo = repo;
-        this.txRepo = txRepo;
-    }
-
-    public Wallet createWallet(Long userId) {
-
-        Wallet wallet = new Wallet();
-
-        wallet.setUserId(userId);
-        wallet.setBalance(BigDecimal.ZERO);
-
-        return repo.save(wallet);
-    }
-
-    public Wallet getWallet(Long userId) {
-
-        return repo.findByUserId(userId)
-                .orElseThrow(() ->
-                        new RuntimeException("Wallet not found"));
+        this.walletRepository = walletRepository;
+        this.balanceRepository = balanceRepository;
     }
 
     @Transactional
-    public void transfer(
-            Long fromWalletId,
-            Long toWalletId,
-            BigDecimal amount
-    ) {
+    public Wallet createWallet(Long userId) {
 
-        Wallet from = repo.findByIdForUpdate(fromWalletId)
-                .orElseThrow(() ->
-                        new RuntimeException("Sender wallet not found"));
+        Wallet wallet = new Wallet();
+        wallet.setUserId(userId);
+        wallet.setCreatedAt(Instant.now());
 
-        Wallet to = repo.findByIdForUpdate(toWalletId)
-                .orElseThrow(() ->
-                        new RuntimeException("Receiver wallet not found"));
+        Wallet saved =
+                walletRepository.save(wallet);
 
-        if (from.getBalance().compareTo(amount) < 0) {
-            throw new RuntimeException("Insufficient balance");
-        }
+        WalletBalance balance =
+                new WalletBalance();
 
-        from.setBalance(
-                from.getBalance().subtract(amount)
-        );
+        balance.setWalletId(saved.getId());
+        balance.setBalance(BigDecimal.ZERO);
+        balance.setUpdatedAt(Instant.now());
 
-        to.setBalance(
-                to.getBalance().add(amount)
-        );
+        balanceRepository.save(balance);
 
-        repo.save(from);
-        repo.save(to);
-
-        Transaction tx = new Transaction();
-
-        tx.setFromWalletId(fromWalletId);
-        tx.setToWalletId(toWalletId);
-        tx.setAmount(amount);
-
-        txRepo.save(tx);
+        return saved;
     }
 }

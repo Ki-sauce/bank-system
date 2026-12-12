@@ -3,8 +3,8 @@ package com.bank.bankingservice.client;
 import com.bank.bankingservice.exception.IdentityServiceUnavailableException;
 
 import org.springframework.stereotype.Component;
-import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 
 @Component
 public class IdentityClient {
@@ -32,7 +32,7 @@ public class IdentityClient {
 
             return Boolean.TRUE.equals(response);
 
-        } catch (ResourceAccessException ex) {
+        } catch (RestClientException ex) {
 
             throw new IdentityServiceUnavailableException();
         }

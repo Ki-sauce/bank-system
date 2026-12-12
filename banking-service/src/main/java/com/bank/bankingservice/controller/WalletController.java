@@ -1,10 +1,10 @@
 package com.bank.bankingservice.controller;
 
 import com.bank.bankingservice.dto.BalanceResponse;
-import com.bank.bankingservice.model.Wallet;
+import com.bank.bankingservice.dto.WalletResponse;
 import com.bank.bankingservice.service.BalanceService;
 import com.bank.bankingservice.service.WalletService;
-
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -24,17 +24,14 @@ public class WalletController {
     }
 
     @PostMapping("/{userId}")
-    public ResponseEntity<Wallet>
+    public ResponseEntity<WalletResponse>
     createWallet(
             @PathVariable
             Long userId
     ) {
-
-        return ResponseEntity.ok(
-                walletService.createWallet(
-                        userId
-                )
-        );
+        return ResponseEntity
+                .status(HttpStatus.CREATED)
+                .body(walletService.createWallet(userId));
     }
 
     @GetMapping("/{walletId}")
@@ -43,7 +40,6 @@ public class WalletController {
             @PathVariable
             Long walletId
     ) {
-
         return ResponseEntity.ok(
                 balanceService.getBalance(
                         walletId

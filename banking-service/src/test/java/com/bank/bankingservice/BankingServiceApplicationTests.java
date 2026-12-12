@@ -4,7 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 
 @SpringBootTest
-class BankingServiceApplicationTests {
+class BankingServiceApplicationTests extends AbstractPostgresIntegrationTest{
 
 	@Test
 	void contextLoads() {

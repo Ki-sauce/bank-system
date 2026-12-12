@@ -3,7 +3,8 @@ package com.bank.identityservice.controller;
 import com.bank.identityservice.dto.CreateUserRequest;
 import com.bank.identityservice.dto.UserResponse;
 import com.bank.identityservice.service.UserService;
-
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -22,13 +23,13 @@ public class UserController {
     @PostMapping
     public ResponseEntity<UserResponse>
     createUser(
+            @Valid
             @RequestBody
             CreateUserRequest request
     ) {
-
-        return ResponseEntity.ok(
-                service.createUser(request)
-        );
+        return ResponseEntity
+                .status(HttpStatus.CREATED)
+                .body(service.createUser(request));
     }
 
     @GetMapping("/{id}")
@@ -36,7 +37,6 @@ public class UserController {
     getUser(
             @PathVariable Long id
     ) {
-
         return ResponseEntity.ok(
                 service.getUser(id)
         );
@@ -47,7 +47,6 @@ public class UserController {
     getByEmail(
             @PathVariable String email
     ) {
-
         return ResponseEntity.ok(
                 service.getByEmail(email)
         );
@@ -58,7 +57,6 @@ public class UserController {
     exists(
             @PathVariable Long id
     ) {
-
         return ResponseEntity.ok(
                 service.exists(id)
         );

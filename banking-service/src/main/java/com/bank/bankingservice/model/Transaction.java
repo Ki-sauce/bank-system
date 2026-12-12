@@ -2,6 +2,7 @@ package com.bank.bankingservice.model;
 
 import jakarta.persistence.*;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -26,7 +27,17 @@ public class Transaction {
     @Column(nullable = false)
     private Instant createdAt;
 
-    public Transaction() {}
+    @Column(nullable = false, precision = 19, scale = 2)
+    private BigDecimal amount;
+
+    @Column(name = "request_hash", nullable = false, length = 64)
+    private String requestHash;
+
+    public BigDecimal getAmount() { return amount; }
+    public void setAmount(BigDecimal amount) { this.amount = amount; }
+
+    public String getRequestHash() { return requestHash; }
+    public void setRequestHash(String requestHash) { this.requestHash = requestHash; }
 
     public UUID getId() {
         return id;

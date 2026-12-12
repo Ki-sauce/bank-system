@@ -10,12 +10,12 @@ public interface LedgerEntryRepository
         extends JpaRepository<LedgerEntry, Long> {
 
     List<LedgerEntry>
-    findTop20ByWalletIdOrderByIdDesc(
+    findTop21ByWalletIdOrderByIdDesc(
             Long walletId
     );
 
     List<LedgerEntry>
-    findTop20ByWalletIdAndIdLessThanOrderByIdDesc(
+    findTop21ByWalletIdAndIdLessThanOrderByIdDesc(
             Long walletId,
             Long cursor
     );
